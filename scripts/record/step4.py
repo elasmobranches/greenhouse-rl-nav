@@ -97,11 +97,13 @@ def record(seed=3, out='assets/demos/step4.gif', fps=8):
     while not done:
         a, _ = model.predict(obs, deterministic=True)
         obs, r, done, info = vec_env.step(a)
-        # 자동 reset이 원본 상태를 덮어쓰기 전에 마지막 프레임 정보를 저장한다.
         curr_cov = info[0].get('coverage', raw._coverage_rate())
-        trajectory.append(raw.robot_pos.copy()); steps += 1
+        steps += 1
         if done[0]:
-            final_coverage = curr_cov   # 환경 reset 전에 최종 커버리지 보존
+            # DummyVecEnv has already auto-reset raw; keep the last pre-reset frame.
+            final_coverage = curr_cov
+            break
+        trajectory.append(raw.robot_pos.copy())
         frames.append(render_frame(raw, steps, curr_cov, trajectory))
 
     frames += [frames[-1]] * (fps * 2)

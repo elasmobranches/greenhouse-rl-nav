@@ -103,9 +103,9 @@ def record(seed=5, out='assets/demos/step3.gif', fps=5):
             frames.append(render_frame(inner, total_steps, info['coverage'], lane_visit, target_col))
 
         obs = hl_env._get_hl_obs()
+        hl_env._lane_visits = lane_visit
         terminated = inner._is_complete()
         truncated = (hl_env._lane_visits >= hl_env.max_lane_visits) and not terminated
-        hl_env._lane_visits = lane_visit
 
     frames += [frames[-1]] * (fps * 2)
     frames[0].save(out, save_all=True, append_images=frames[1:],
