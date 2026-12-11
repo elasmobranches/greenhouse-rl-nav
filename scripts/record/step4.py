@@ -5,6 +5,7 @@ import matplotlib.patches as patches
 import numpy as np
 from PIL import Image
 import io
+import os
 from stable_baselines3 import SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 from stable_baselines3.common.monitor import Monitor
@@ -86,6 +87,7 @@ def record(seed=3, out='assets/demos/step4.gif', fps=8):
     # 렌더링에는 정규화 래퍼 내부의 원본 환경 상태가 필요하다.
     raw = vec_env.venv.envs[0].unwrapped
 
+    vec_env.seed(seed)
     obs = vec_env.reset()
     trajectory = [raw.robot_pos.copy()]
     frames = [render_frame(raw, 0, raw._coverage_rate(), trajectory)]
@@ -103,6 +105,7 @@ def record(seed=3, out='assets/demos/step4.gif', fps=8):
         frames.append(render_frame(raw, steps, curr_cov, trajectory))
 
     frames += [frames[-1]] * (fps * 2)
+    os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     frames[0].save(out, save_all=True, append_images=frames[1:],
                    duration=int(1000/fps), loop=0)
     print(f'Saved: {out}  ({len(frames)} frames, {steps} steps, '

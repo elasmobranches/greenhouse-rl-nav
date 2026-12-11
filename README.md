@@ -1,77 +1,124 @@
-# 정밀농업 자율 로봇 강화학습
+# greenhouse-rl-nav
 
-부분 관측 온실에서 자율 로봇이 작물 상태를 확인하고 필요한 작업을 수행하도록 학습하는 커스텀 강화학습 프로젝트입니다. 단일 이산 정책에서 계층형 정책과 연속 제어까지 네 단계로 확장하며 환경·관측·알고리즘 설계가 성능에 미치는 영향을 비교합니다.
+[![Python](https://img.shields.io/badge/Python-3.10+-3776AB)](https://www.python.org/)
+[![Gymnasium](https://img.shields.io/badge/Gymnasium-0.29+-008080)](https://gymnasium.farama.org/)
+[![Stable-Baselines3](https://img.shields.io/badge/SB3-2.3+-orange)](https://stable-baselines3.readthedocs.io/)
 
-## 핵심 결과
+**English** | [한국어](README.ko.md)
 
-| 단계 | 환경 및 정책 | 성공률 | 평균 스텝 |
-|---|---|---:|---:|
-| Step 1 | MaskablePPO 기반 Flat RL | 96% | 147 ± 80 |
-| Step 2 | Hierarchical PPO | 98% | 198 ± 349 |
-| Step 3 | 거리 관측 + DQN High-level | **100%** | **141 ± 3** |
-| Step 4 | SAC + 단순화 관측 기반 연속 제어 | 96.7% | 157 ± 194 |
+Custom **Gymnasium** reinforcement learning environments and progressive policy benchmarks for autonomous greenhouse robot navigation and crop-task execution under partial observability.
 
-이산 환경과 연속 환경 모두에서 전체 작물 작업을 안정적으로 완료하는 정책을 학습했습니다. Step 3에서는 거리 관측과 DQN을 활용하여 가까운 미완료 레인을 선택하는 정책을 학습했으며, Step 4에서는 내비게이션 플래그와 단순화된 관측을 활용한 연속 제어에서도 높은 성능을 확인했습니다. 앞으로 인접한 작물 열을 순서대로 처리하는 주행 정책을 학습하려면 보상 구조, 하이퍼파라미터 및 모델 구성에 대한 추가 실험이 필요합니다.
+Starting from a flat discrete policy (`MaskablePPO`), the project systematically expands to **hierarchical RL** (`PPO` / `DQN` high-level lane selection + masked low-level lane execution) and **continuous velocity control** (`SAC` with compact ego-centric observations and navigation flags).
 
-자세한 환경 설계, 실험 결과와 시행착오는 [연구 보고서](docs/report.md)에서 확인할 수 있습니다. 제출용 문서는 [최종 PDF](docs/RLproject_report_final.pdf)로 보존했습니다.
+---
 
-## 단계별 데모
+## Live Policy Demos
 
-| Step 1: Flat RL | Step 2: Hierarchical PPO |
+| Step 1: Flat RL (`MaskablePPO`) | Step 2: Hierarchical `PPO` |
 |---|---|
 | ![Step 1 demo](assets/demos/step1.gif) | ![Step 2 demo](assets/demos/step2.gif) |
 
-| Step 3: Distance + DQN | Step 4: Continuous SAC |
+| Step 3: Distance Obs + Hierarchical `DQN` | Step 4: Continuous Control (`SAC`) |
 |---|---|
 | ![Step 3 demo](assets/demos/step3.gif) | ![Step 4 demo](assets/demos/step4.gif) |
 
-## 저장소 구조
+---
 
-```text
-.
-├── env/                  # Gymnasium 환경 구현
-│   ├── farm_env.py       # Step 1 이산 환경
-│   ├── hierarchical/     # Step 2/3 계층형 환경
-│   └── continuous_*.py   # Step 4 연속 환경
-├── scripts/
-│   ├── train/            # 대표 Step 1~4 학습 진입점
-│   ├── evaluate/         # 성능 및 Greedy 비교
-│   ├── record/           # Step 3/4 GIF 생성
-│   └── experiments/      # 비교·보조·실패 실험
-├── tests/                # 환경 동작 테스트
-├── models/               # 학습 모델 저장 위치(Git 제외)
-├── assets/
-│   ├── demos/            # Step 1~4 GIF
-│   └── figures/          # 보고서 결과 그림
-└── docs/                 # Markdown 보고서 및 최종 PDF
-```
+## Key Results
 
-## 설치
+### Stage-Wise Progression (Steps 1–4)
 
-Python 3.10 환경을 권장합니다.
+| Stage | Environment & Map | Policy | Success Rate | Coverage | Steps (Mean ± SD) | Eval Episodes |
+|---|---|---|---:|---:|---:|---:|
+| **Step 1** | Discrete flat (`12 × 15`, 64 crops, 5 lanes) | `MaskablePPO` | 96.0% | 99.8% | 147 ± 80 | 50 |
+| **Step 2** | Discrete hierarchical (`12 × 15`, 64 crops) | `PPO` HL + masked LL | 98.0% | 99.8% | 198 ± 349 | 50 |
+| **Step 3** | Discrete hierarchical + lane distances (`12 × 15`) | `DQN` HL + masked LL | **100.0%** | **100.0%** | **141 ± 3** | 50 |
+| **Step 4** | Continuous 2D (`9 × 12`, 30 crops, 4 lanes)* | `SAC` (28-dim obs + `VecNormalize`) | 96.7% | 99.9% | 157 ± 194 | 30 |
+
+*\*Note: Step 4 evaluates continuous velocity control on a smaller `9 × 12` greenhouse map (`n_beds=3, field_height=5`, 30 crops) compared with Steps 1–3 (`12 × 15`, `n_beds=4, field_height=8`, 64 crops). In Step 3, the learned `DQN` high-level selector matched a deterministic nearest-lane Greedy heuristic (`100%` success, `141.4` avg steps, `2.0` lane visits over 30 seeds).*
+
+### Algorithm & Design Insights
+
+| Experiment | Comparison | Key Finding |
+|---|---|---|
+| **Discrete action masking** (`500k` steps) | `MaskablePPO` (**96%**) vs `RecurrentPPO` (`0%`) | Invalid-action masking is critical in constrained aisle layouts |
+| **Continuous algorithms** (`9 × 12`, `level=2`) | `SAC` (**96.7%**, 2.0M) vs `TQC` (`3.3%`, 1.5M) vs `TD3` (`0%`, 1.5M) | Maximum-entropy exploration (`SAC`) solved sparse multi-crop navigation under these settings |
+| **Continuous obs/reward shaping** | 124-dim base (`0%`) → potential shaping (`6%`) → `+ nav_flags` (`56%`) → compact 28-dim (`96.7%`) | Compact ego-centric crop features + wall-clearance flags unlocked continuous control |
+
+<p align="center">
+  <img src="assets/figures/map_structure.png" width="46%" alt="Greenhouse grid map structure"/>
+  <img src="assets/figures/results_algo_comparison.png" width="51%" alt="Algorithm comparison"/>
+  <br/>
+  <em>Left: Two-sided greenhouse crop-bed layout (12 × 15, 64 crop cells, 5 navigable lanes). Right: Algorithm comparison across discrete (RecurrentPPO) and continuous (TD3, TQC, SAC) setups.</em>
+</p>
+
+<p align="center">
+  <img src="assets/figures/results_greedy_vs_rl.png" width="75%" alt="Greedy vs RL DQN high-level comparison"/>
+  <br/>
+  <em>Step 3 diagnostic: DQN high-level lane selection vs deterministic nearest-lane Greedy heuristic (n = 30 seeds, both 100% success and 141.4 mean steps).</em>
+</p>
+
+For the full design rationale, reward engineering, and negative-result analysis (including continuous hierarchical RL attempts), see [`docs/report.md`](docs/report.md) *(in Korean)*.
+
+---
+
+## Environment Overview
+
+| Aspect | Discrete (`FarmEnv` / `hierarchical`) | Continuous (`ContinuousFarmEnvCurriculum`) |
+|---|---|---|
+| **Map & partial observability** | `12 × 15` grid, 64 crops (60% healthy, 25% harvest, 15% pest); states hidden until scouted | `9 × 12` m continuous space, 30 crops; automatic scouting (`r = 0.9 m`) and action (`r = 0.7 m`) |
+| **Observation space** | Flat: `Box(0, 1, (720,))` · LL: `(900,)` · HL: `(5,)` or `(10,)` with lane distances | Compact `Box(-1, 1, (28,))`: pose (4) + 4-dir `nav_flags` (4) + 5 nearest pending crops (20) |
+| **Action space** | `Discrete(7)` with dynamic `action_masks()` (4 moves + scout/harvest/pest); HL: `Discrete(5)` | `Box(-1, 1, (2,))`: 2D velocity `(vx, vy)` scaled to `0.4 m/step` |
+
+---
+
+## Quick Start
+
+Python 3.10+ is recommended.
 
 ```bash
 pip install -r requirements.txt
+pytest tests -q
 ```
 
-## 대표 실험 실행
-
-모든 명령은 저장소 루트에서 실행합니다. 학습된 모델은 `models/`에 저장되며 Git에는 포함하지 않습니다.
+All scripts are run as modules from the repository root. Trained checkpoints are saved under `models/` (excluded from Git; run the corresponding `scripts.train.*` command before evaluation or GIF recording):
 
 ```bash
-# Step 1~4 학습
+# Train Steps 1–4
 python -m scripts.train.step1
 python -m scripts.train.step2
 python -m scripts.train.step3
 python -m scripts.train.step4
 
-# 평가
+# Evaluate Steps 1–3 and Greedy baseline (requires trained checkpoints in models/)
 python -m scripts.evaluate.compare_steps
 python -m scripts.evaluate.compare_greedy
 
-# 데모 생성
+# Record Step 3 & Step 4 GIF demos (requires trained checkpoints in models/)
 python -m scripts.record.step3
 python -m scripts.record.step4
 ```
 
-추가 알고리즘 비교 및 실패 실험은 `scripts/experiments/`에 보존되어 있습니다.
+---
+
+## Repository Structure
+
+```text
+.
+├── env/                        # Custom Gymnasium environments (discrete, hierarchical, continuous)
+│   ├── hierarchical/           # Step 2 & 3 discrete hierarchical LL / HL environments
+│   └── hierarchical_continuous/# Continuous hierarchical RL prototype environments
+├── scripts/
+│   ├── train/                  # Step 1–4 training entry points
+│   ├── evaluate/               # Step 1–3 comparison and Greedy baseline evaluation
+│   ├── record/                 # Step 3 & 4 GIF demo recorders
+│   └── experiments/            # Comparative and negative-result experiments (TD3, TQC, RecurrentPPO, etc.)
+├── tests/                      # Unit tests for map generation, action masking, and environments
+├── models/                     # Local checkpoint directory (ignored by Git)
+├── assets/
+│   ├── demos/                  # Step 1–4 animated GIF demos
+│   └── figures/                # Map diagram and evaluation plots
+└── docs/                       # Detailed Korean technical report (docs/report.md)
+```
+
+Every directory includes its own `README.md`.
