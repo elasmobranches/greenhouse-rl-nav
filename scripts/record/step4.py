@@ -87,23 +87,23 @@ def record(seed=3, out='assets/demos/step4.gif', fps=8):
     # 렌더링에는 정규화 래퍼 내부의 원본 환경 상태가 필요하다.
     raw = vec_env.venv.envs[0].unwrapped
 
-    vec_env.seed(seed)
-    obs = vec_env.reset()
+    # Step the raw env directly with VecNormalize observation normalization
+    # so the terminal state is rendered before any reset occurs.
+    raw_obs, _ = raw.reset(seed=seed)
     trajectory = [raw.robot_pos.copy()]
     frames = [render_frame(raw, 0, raw._coverage_rate(), trajectory)]
 
-    steps, done = 0, False
+    steps = 0
+    terminated = truncated = False
     final_coverage = 0.0
-    while not done:
-        a, _ = model.predict(obs, deterministic=True)
-        obs, r, done, info = vec_env.step(a)
-        curr_cov = info[0].get('coverage', raw._coverage_rate())
-        steps += 1
-        if done[0]:
-            # DummyVecEnv has already auto-reset raw; keep the last pre-reset frame.
-            final_coverage = curr_cov
-            break
+    while not (terminated or truncated):
+        norm_obs = vec_env.normalize_obs(raw_obs)
+        a, _ = model.predict(norm_obs, deterministic=True)
+        raw_obs, _, terminated, truncated, info = raw.step(a)
+        curr_cov = info.get('coverage', raw._coverage_rate())
         trajectory.append(raw.robot_pos.copy())
+        steps += 1
+        final_coverage = curr_cov
         frames.append(render_frame(raw, steps, curr_cov, trajectory))
 
     frames += [frames[-1]] * (fps * 2)
