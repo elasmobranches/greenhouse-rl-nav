@@ -10,6 +10,16 @@ Custom **Gymnasium** reinforcement learning environments and progressive policy 
 
 Starting from a flat discrete policy (`MaskablePPO`), the project systematically expands to **hierarchical RL** (`PPO` / `DQN` high-level lane selection + masked low-level lane execution) and **continuous velocity control** (`SAC` with compact ego-centric observations and navigation flags).
 
+## Policy Architecture & Progression
+
+```mermaid
+flowchart LR
+    S1["Step 1: Flat RL<br/>MaskablePPO (720-dim -> 7 actions)"] --> S2["Step 2: Hierarchical PPO<br/>HL: Lane Completion (5-dim)"]
+    S2 --> S3["Step 3: Hierarchical DQN<br/>HL: Completion + Distance (10-dim)"]
+    S3 --> LL["Low-Level Lane Executor<br/>Masked PPO (900-dim -> 7 actions)"]
+    S3 --> S4["Step 4: Continuous 2D Control<br/>SAC + VecNormalize (28-dim -> vx, vy)"]
+```
+
 ---
 
 ## Live Policy Demos
